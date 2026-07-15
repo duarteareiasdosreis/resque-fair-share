@@ -57,5 +57,28 @@ RSpec.describe Resque::FairShare::Dequeue do
       job = described_class.perform('default')
       expect(job).to be_nil
     end
+
+    context 'with a custom Redis namespace' do
+      around do |example|
+        original_redis = Resque.redis
+        Resque.redis = Redis::Namespace.new('custom:app', redis: REDIS)
+        REDIS.flushdb
+        example.run
+      ensure
+        Resque.redis = original_redis
+      end
+
+      it 'uses the namespace for queue and counter keys' do
+        Resque.push('default', class: 'JobA', args: [{ 'tenant_id' => 1 }])
+        Resque.push('default', class: 'JobB', args: [{ 'tenant_id' => 2 }])
+
+        Resque.redis.set('fair_share:default:1:in_flight', 5)
+        Resque.redis.set('fair_share:default:2:in_flight', 0)
+
+        job = described_class.perform('default')
+
+        expect(job['args'].first['tenant_id']).to eq(2)
+      end
+    end
   end
 end
