@@ -10,12 +10,6 @@
 
 - 
 
-## Test plan
-
-- [ ] Unit tests pass (`bundle exec rspec`)
-- [ ] Rubocop passes (`bundle exec rubocop`)
-- [ ] Manually verified (if applicable)
-
 ## Notes
 
 <!-- Anything reviewers should pay attention to -->
