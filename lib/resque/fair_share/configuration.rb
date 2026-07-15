@@ -10,6 +10,9 @@ module Resque
       # @return [Symbol] Job argument key used to identify partitions (e.g. :account_id, :tenant_id).
       attr_accessor :partition_key
 
+      # @return [Integer, nil] Zero-based index into the job args array for positional partition extraction.
+      attr_accessor :partition_index
+
       # @return [#gauge, nil] Optional StatsD-compatible client for emitting per-partition depth gauges.
       attr_accessor :statsd_client
 
@@ -17,6 +20,7 @@ module Resque
         @scan_size = 100
         @max_in_flight = 50
         @partition_key = :account_id
+        @partition_index = nil
         @statsd_client = nil
       end
     end
