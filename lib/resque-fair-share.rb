@@ -1,1 +1,1 @@
-require "resque/fair_share"
+require 'resque/fair_share'
