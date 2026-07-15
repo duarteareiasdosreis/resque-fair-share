@@ -1,0 +1,9 @@
+---
+main_page: README.md
+title: resque-fair-share
+output_dir: doc
+exclude:
+  - spec
+  - lua
+  - vendor
+markup: markdown

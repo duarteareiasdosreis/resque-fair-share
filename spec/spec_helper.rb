@@ -1,4 +1,9 @@
-require "resque/fair_share"
+require 'resque/fair_share'
+require 'redis'
+
+REDIS = Redis.new(url: ENV.fetch('REDIS_URL', 'redis://localhost:6380/15'))
+
+Resque.redis = REDIS
 
 RSpec.configure do |config|
   config.expect_with :rspec do |expectations|
@@ -7,6 +12,11 @@ RSpec.configure do |config|
 
   config.mock_with :rspec do |mocks|
     mocks.verify_partial_doubles = true
+  end
+
+  config.before do
+    REDIS.flushdb
+    Resque::FairShare.reset_configuration!
   end
 
   config.shared_context_metadata_behavior = :apply_to_host_groups
