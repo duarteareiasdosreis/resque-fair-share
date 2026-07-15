@@ -1,7 +1,7 @@
-RSpec.describe Resque::FairShare::Hooks do
+RSpec.describe Resque::Plugins::FairShare do
   let(:job_class) do
     Class.new do
-      extend Resque::FairShare::Hooks
+      extend Resque::Plugins::FairShare
 
       @queue = :default
 

@@ -7,7 +7,7 @@ RSpec.describe 'Fair share scheduling integration' do
     end
 
     stub_const('ProcessRecordsJob', Class.new do
-      extend Resque::FairShare::Hooks
+      extend Resque::Plugins::FairShare
 
       @queue = :processing
 
@@ -37,7 +37,7 @@ RSpec.describe 'Fair share scheduling integration' do
 
     it 'decrements in_flight on failure' do
       stub_const('FailingJob', Class.new do
-        extend Resque::FairShare::Hooks
+        extend Resque::Plugins::FairShare
 
         @queue = :processing
 

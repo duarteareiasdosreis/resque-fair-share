@@ -1,8 +1,10 @@
 # resque-fair-share
 
+**Requires Resque >= 2.0**
+
 Partition-level queue fairness for Resque.
 
-A Resque plugin that implements weighted fair-share scheduling at the worker level. Instead of FIFO processing, workers rotate through partitions (accounts, tenants, teams, etc.) proportionally so that high-volume partitions don't starve smaller ones (inpired by Weights Fair Queuing).
+A Resque plugin that implements weighted fair-share scheduling at the worker level. Instead of FIFO processing, workers rotate through partitions (accounts, tenants, teams, etc.) proportionally so that high-volume partitions don't starve smaller ones (inspired by Weighted Fair Queuing).
 
 ## Problem
 
@@ -53,7 +55,7 @@ The simplest case. Your job receives a hash containing the partition identifier:
 
 ```ruby
 class ProcessRecordsJob
-  extend Resque::FairShare::Hooks
+  extend Resque::Plugins::FairShare
 
   @queue = :default
   fair_share_on :account_id
@@ -73,7 +75,7 @@ When the partition value isn't in a hash, use a block to extract it:
 
 ```ruby
 class SyncTenantJob
-  extend Resque::FairShare::Hooks
+  extend Resque::Plugins::FairShare
 
   @queue = :sync
   fair_share_on { |args| args[0] }
@@ -94,7 +96,7 @@ If you don't call `fair_share_on`, the plugin uses `config.partition_key` (defau
 
 ```ruby
 class SimpleJob
-  extend Resque::FairShare::Hooks
+  extend Resque::Plugins::FairShare
 
   @queue = :default
 
