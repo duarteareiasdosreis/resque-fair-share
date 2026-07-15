@@ -2,7 +2,7 @@ RSpec.describe 'fair_share_on DSL' do
   describe 'with a symbol key' do
     let(:job_class) do
       Class.new do
-        extend Resque::FairShare::Hooks
+        extend Resque::Plugins::FairShare
 
         @queue = :default
         fair_share_on :org_id
@@ -26,7 +26,7 @@ RSpec.describe 'fair_share_on DSL' do
   describe 'with a block' do
     let(:job_class) do
       Class.new do
-        extend Resque::FairShare::Hooks
+        extend Resque::Plugins::FairShare
 
         @queue = :default
         fair_share_on { |args| args[1] }
@@ -45,7 +45,7 @@ RSpec.describe 'fair_share_on DSL' do
   describe 'with string keys after JSON round-trip' do
     let(:job_class) do
       Class.new do
-        extend Resque::FairShare::Hooks
+        extend Resque::Plugins::FairShare
 
         @queue = :default
         fair_share_on :tenant_id
@@ -64,7 +64,7 @@ RSpec.describe 'fair_share_on DSL' do
   describe 'fallback to global config' do
     let(:job_class) do
       Class.new do
-        extend Resque::FairShare::Hooks
+        extend Resque::Plugins::FairShare
 
         @queue = :default
 

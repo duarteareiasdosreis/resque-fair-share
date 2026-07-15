@@ -3,7 +3,7 @@ RSpec.describe 'StatsD integration' do
 
   let(:job_class) do
     Class.new do
-      extend Resque::FairShare::Hooks
+      extend Resque::Plugins::FairShare
 
       @queue = :default
 

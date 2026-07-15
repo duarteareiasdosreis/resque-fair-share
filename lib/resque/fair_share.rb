@@ -1,6 +1,7 @@
 require 'resque'
 require_relative 'fair_share/version'
 require_relative 'fair_share/configuration'
+require_relative 'plugins/fair_share'
 require_relative 'fair_share/hooks'
 require_relative 'fair_share/dequeue'
 require_relative 'fair_share/reserve'
