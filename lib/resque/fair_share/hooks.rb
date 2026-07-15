@@ -57,7 +57,7 @@ module Resque
         emit_gauge(partition_value, 'in_flight')
       end
 
-      def on_failure_fair_share(exception, *args)
+      def on_failure_fair_share(_exception, *args)
         partition_value = extract_partition_value(args)
 
         redis.decr(redis_key(partition_value, 'in_flight'))
@@ -84,6 +84,7 @@ module Resque
         if @_fair_share_resolver
           value = @_fair_share_resolver.call(args)
           raise ArgumentError, 'fair_share_on block returned nil' unless value
+
           return value
         end
 
