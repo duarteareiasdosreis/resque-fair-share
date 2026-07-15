@@ -55,6 +55,12 @@
 --           The hard cap on concurrent jobs per partition.
 --           0 means no limit (every partition is always eligible).
 --
+-- ARGV[5] = partition_index (number, as string)
+--           1-based index into the job args array for positional extraction.
+--           0 means disabled (only hash-key lookup is used).
+--           When set, if no hash arg contains partition_key, the script uses
+--           args[partition_index] as the partition value directly.
+--
 -- ============================================================================
 -- OUTPUT
 -- ============================================================================
@@ -69,6 +75,7 @@ local scan_size = tonumber(ARGV[1])
 local partition_key = ARGV[2]
 local prefix = ARGV[3]
 local max_in_flight = tonumber(ARGV[4])
+local partition_index = tonumber(ARGV[5])
 
 -- ============================================================================
 -- STEP 1: Read the scan window
@@ -103,8 +110,7 @@ for i, item in ipairs(items) do
     -- payload["args"] is a Lua table (1-indexed array).
     local job_args = payload["args"]
 
-    -- Look through the args for a hash that contains our partition_key.
-    -- Most jobs pass a single hash, but we scan all args to be safe.
+    -- Extract the partition value. First try hash-key lookup, then positional.
     local partition_value = nil
     for _, arg in ipairs(job_args) do
         if type(arg) == "table" and arg[partition_key] ~= nil then
@@ -113,8 +119,11 @@ for i, item in ipairs(items) do
         end
     end
 
-    -- If this job doesn't have a partition key, skip it.
-    -- (Could be a malformed job or one that doesn't use fair-share.)
+    if partition_value == nil and partition_index > 0 then
+        partition_value = job_args[partition_index]
+    end
+
+    -- If this job doesn't have a partition value, skip it.
     if partition_value ~= nil then
 
         -- ================================================================

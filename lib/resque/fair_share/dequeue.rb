@@ -10,11 +10,12 @@ module Resque
         namespace = Resque.redis.namespace
         queue_key = "#{namespace}:queue:#{queue}"
         prefix = "#{namespace}:fair_share:#{queue}"
+        partition_index = config.partition_index ? (config.partition_index + 1).to_s : '0'
 
         result = Resque.redis.redis.eval(
           SCRIPT,
           keys: [queue_key],
-          argv: [config.scan_size, config.partition_key.to_s, prefix, config.max_in_flight]
+          argv: [config.scan_size, config.partition_key.to_s, prefix, config.max_in_flight, partition_index]
         )
 
         return unless result
