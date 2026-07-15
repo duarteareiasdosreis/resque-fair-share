@@ -7,8 +7,9 @@ module Resque
 
       def self.perform(queue)
         config = Resque::FairShare.configuration
-        queue_key = "resque:queue:#{queue}"
-        prefix = "resque:fair_share:#{queue}"
+        namespace = Resque.redis.namespace
+        queue_key = "#{namespace}:queue:#{queue}"
+        prefix = "#{namespace}:fair_share:#{queue}"
 
         result = Resque.redis.redis.eval(
           SCRIPT,
