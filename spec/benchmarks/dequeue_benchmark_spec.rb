@@ -48,7 +48,7 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
 
     it 'dequeues in under 10ms on average' do
       avg = average_dequeue_time(queue, iterations)
-      puts "  [BENCH] 100 items / 1 partition: avg=#{(avg * 1000).round(3)}ms"
+
       expect(avg).to be < 0.010
     end
   end
@@ -68,7 +68,7 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
 
     it 'dequeues in under 50ms on average' do
       avg = average_dequeue_time(queue, iterations)
-      puts "  [BENCH] 1000 items / 10 partitions: avg=#{(avg * 1000).round(3)}ms"
+
       expect(avg).to be < 0.050
     end
   end
@@ -88,7 +88,7 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
 
     it 'dequeues in under 200ms on average' do
       avg = average_dequeue_time(queue, iterations)
-      puts "  [BENCH] 5000 items / 100 partitions: avg=#{(avg * 1000).round(3)}ms"
+
       expect(avg).to be < 0.200
     end
   end
@@ -116,7 +116,7 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
 
     it 'dequeues in under 50ms on average despite scanning past saturated partitions' do
       avg = average_dequeue_time(queue, iterations)
-      puts "  [BENCH] 1000 items / 100 partitions (95 saturated): avg=#{(avg * 1000).round(3)}ms"
+
       expect(avg).to be < 0.050
     end
   end

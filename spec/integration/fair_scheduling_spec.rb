@@ -41,7 +41,7 @@ RSpec.describe 'Fair share scheduling integration' do
 
         @queue = :processing
 
-        def self.perform(params)
+        def self.perform(_params)
           raise 'boom'
         end
       end)
@@ -49,7 +49,11 @@ RSpec.describe 'Fair share scheduling integration' do
       Resque.enqueue(FailingJob, account_id: 1, record_id: 0)
 
       job = Resque::Job.reserve('processing')
-      job.perform rescue nil
+      begin
+        job.perform
+      rescue StandardError
+        nil
+      end
 
       expect(Resque.redis.get('fair_share:processing:1:in_flight')).to eq('0')
     end

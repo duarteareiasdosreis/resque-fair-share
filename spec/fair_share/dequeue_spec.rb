@@ -18,7 +18,7 @@ RSpec.describe Resque::FairShare::Dequeue do
       Resque.redis.set('fair_share:default:1:in_flight', 3)
       Resque.redis.set('fair_share:default:2:in_flight', 0)
 
-      job = Resque::FairShare::Dequeue.perform('default')
+      job = described_class.perform('default')
 
       expect(job['args'].first['tenant_id']).to eq(2)
     end
@@ -30,7 +30,7 @@ RSpec.describe Resque::FairShare::Dequeue do
       Resque.redis.set('fair_share:default:1:in_flight', 0)
       Resque.redis.set('fair_share:default:2:in_flight', 0)
 
-      job = Resque::FairShare::Dequeue.perform('default')
+      job = described_class.perform('default')
 
       # First in queue wins on tie
       expect(job['args'].first['tenant_id']).to eq(1)
@@ -48,13 +48,13 @@ RSpec.describe Resque::FairShare::Dequeue do
       Resque.redis.set('fair_share:default:1:in_flight', 2)
       Resque.redis.set('fair_share:default:2:in_flight', 0)
 
-      job = Resque::FairShare::Dequeue.perform('default')
+      job = described_class.perform('default')
 
       expect(job['args'].first['tenant_id']).to eq(2)
     end
 
     it 'returns nil when queue is empty' do
-      job = Resque::FairShare::Dequeue.perform('default')
+      job = described_class.perform('default')
       expect(job).to be_nil
     end
   end
