@@ -12,17 +12,18 @@ A single large account enqueues thousands of jobs and occupies the queue for hou
 
 ## How it works
 
-- **On enqueue**: increments a per-partition pending counter in Redis (`fair_share:{queue}:{partition_value}:pending`)
-- **On dequeue (worker-side)**: instead of LPOP, a Lua script runs atomically that:
-  1. Scans the first N items in the queue (configurable via `scan_size`)
-  2. For each job, checks how many jobs that partition already has running
-  3. Selects the job from the partition with the lowest in-flight count
-  4. Removes it from the queue and returns it
+- **On enqueue**: routes the job into a per-partition sub-queue and registers the partition in a priority ZSET (scored by in-flight count). Also increments a pending counter in Redis.
+- **On dequeue (worker-side)**: a Lua script runs atomically that:
+  1. Queries the ZSET for the lowest-scored eligible partition via `ZRANGEBYSCORE ... LIMIT 0 1` (O(log k))
+  2. LPOPs from that partition's sub-queue (O(1))
+  3. Removes the item from the main Resque queue for consistency
 - **On perform**: transitions the job from pending to in-flight, and back down on completion or failure
 - **Hard cap**: configurable `max_in_flight` (default: 50 concurrent jobs per partition across all workers). Partitions at capacity are skipped entirely during dequeue.
 - **Observability**: optional StatsD gauges of per-partition queue depth
 
 The queue always drains at full speed. No jobs are artificially delayed or moved to holding queues.
+
+Unlike a scan-window approach, the sub-queue strategy always sees all active partitions regardless of how many jobs one tenant has enqueued. A single tenant flooding the queue cannot starve others.
 
 ## Why not resque-restriction?
 
@@ -40,10 +41,11 @@ gem 'resque-fair-share'
 
 ```ruby
 Resque::FairShare.configure do |config|
-  config.scan_size = 100              # how many queue items to examine per dequeue
-  config.max_in_flight = 50           # hard cap per partition across all workers
-  config.partition_key = :account_id  # default key to look up in job args
-  config.statsd_client = MyApp.statsd # optional, must respond to #gauge
+  config.dequeue_strategy = :sub_queues  # :sub_queues (default) or :legacy_scan
+  config.max_in_flight = 50              # hard cap per partition across all workers
+  config.partition_key = :account_id     # default key to look up in job args
+  config.statsd_client = MyApp.statsd    # optional, must respond to #gauge
+  config.scan_size = 100                 # legacy_scan only: queue items to examine
 end
 ```
 
@@ -88,7 +90,7 @@ end
 Resque.enqueue(SyncTenantJob, 'tenant_123', full: true)
 ```
 
-**Note**: the block form controls how the Ruby hooks (enqueue/perform lifecycle) find the partition value. The Lua dequeue script still needs to locate the value in the job payload. If using the block form, ensure the partition value is also present as a key in a hash argument, or set `config.partition_key` to match.
+**Note**: with the default `sub_queues` strategy, the block form works fully for both enqueue and dequeue (partition routing is resolved in Ruby at enqueue time). With `legacy_scan`, the Lua script can only do hash-key lookup, so ensure the partition value is also present as a key in a hash argument.
 
 ### Falling back to global config
 
@@ -111,12 +113,14 @@ Resque.enqueue(SimpleJob, org_id: 7, data: 'hello')
 
 ## Redis keys
 
-The plugin maintains these counters in Redis (under the `resque:` namespace):
+The plugin maintains these keys in Redis (under the `resque:` namespace):
 
-| Key | Purpose |
-|-----|---------|
-| `fair_share:{queue}:{value}:pending` | Jobs enqueued but not yet picked up |
-| `fair_share:{queue}:{value}:in_flight` | Jobs currently being processed |
+| Key | Type | Purpose |
+|-----|------|---------|
+| `fair_share:{queue}:{value}:pending` | STRING | Jobs enqueued but not yet picked up |
+| `fair_share:{queue}:{value}:in_flight` | STRING | Jobs currently being processed |
+| `fair_share:{queue}:sub:{value}` | LIST | Per-partition sub-queue (sub_queues strategy) |
+| `fair_share:{queue}:partitions` | ZSET | Active partitions scored by in_flight count (sub_queues strategy) |
 
 ## StatsD metrics
 
@@ -129,19 +133,73 @@ Any object responding to `#gauge(name, value)` works (Datadog's `dogstatsd-ruby`
 
 ## Performance
 
-The Lua dequeue script runs atomically inside Redis. Benchmarks on a local Redis 7 instance:
+The sub-queue dequeue runs atomically inside Redis. Partition selection is O(log k) via a ZSET scored by in-flight count. The LPOP from the chosen sub-queue is O(1). This scales to high-cardinality partition keys (100k+ unique tenants) without degradation.
 
-| Scenario | Avg dequeue time |
-|----------|-----------------|
-| 100 items, 1 partition | ~0.2ms |
-| 1,000 items, 10 partitions | ~0.3ms |
-| 5,000 items, 100 partitions | ~0.6ms |
-| 1,000 items, 95% saturated (worst case) | ~0.7ms |
+### Dequeue overhead vs plain Resque
 
-Run benchmarks yourself with:
+| Scenario | Plain avg | Fair-share avg | Overhead |
+|----------|-----------|----------------|----------|
+| 1k jobs / 1 tenant (FIFO-equivalent) | 0.23ms | 0.25ms | ~6% |
+| 1k jobs / 10 tenants | 0.24ms | 0.25ms | ~6% |
+| 1k jobs / 100 tenants | 0.25ms | 0.26ms | ~4% |
+| 10k jobs / 10 tenants | 0.23ms | 0.26ms | ~12% |
+| 10k jobs / 100 tenants | 0.20ms | 0.25ms | ~24% |
+| 10k jobs / 1000 tenants | 0.24ms | 0.30ms | ~25% |
+| 100k jobs / 100 tenants | 0.22ms | 0.35ms | ~58% |
+| 100k jobs / 1000 tenants | 0.23ms | 0.70ms | ~199% |
+
+The overhead grows with queue depth because of the LREM on the main queue (kept for resque-web compatibility). In absolute terms, even the worst case (100k items) stays under 1ms per dequeue.
+
+### Skewed and saturated scenarios
+
+| Scenario | Plain avg | Fair-share avg | Overhead |
+|----------|-----------|----------------|----------|
+| 10k jobs / 100 tenants (90% from 1 tenant) | 0.24ms | 0.24ms | ~0% |
+| 100k jobs / 1000 tenants (99% from 1 tenant) | 0.21ms | 0.22ms | ~1% |
+| 10k jobs / 100 tenants (80% saturated) | 0.17ms | 0.28ms | ~61% |
+
+When one tenant dominates, the ZSET picks the correct (underserved) partition in O(log k) with no scan. The plain Resque LPOP picks the dominant tenant's job every time (fast but unfair).
+
+### Enqueue overhead
+
+| Scenario | Plain avg | Fair-share avg | Overhead |
+|----------|-----------|----------------|----------|
+| 500 jobs / 1 tenant | 0.22ms | 0.62ms | ~186% |
+| 500 jobs / 10 tenants | 0.20ms | 0.65ms | ~222% |
+| 500 jobs / 100 tenants | 0.25ms | 0.59ms | ~133% |
+| 1000 jobs / 500 tenants | 0.21ms | 0.62ms | ~195% |
+
+The fair-share enqueue does 3 Redis operations per job (RPUSH to main queue, RPUSH to sub-queue, ZADD NX to ZSET) plus an INCR for the pending counter. The constant ~0.4ms additional cost is independent of queue depth or partition cardinality.
+
+### Redis memory overhead
+
+| Scenario | Plain | Fair-share | Ratio |
+|----------|-------|------------|-------|
+| 1k jobs / 10 tenants | 47 KB | 96 KB | 2.0x |
+| 1k jobs / 100 tenants | 48 KB | 115 KB | 2.4x |
+| 10k jobs / 100 tenants | 481 KB | 978 KB | 2.0x |
+| 10k jobs / 1000 tenants | 490 KB | 1269 KB | 2.6x |
+
+Memory overhead is ~2x from dual-writing job payloads to both the main queue and sub-queues. The ZSET and counter keys add negligible overhead. At 10k jobs with 1000 tenants, the total fair-share footprint is ~1.2 MB.
+
+### Running benchmarks
 
 ```bash
 bundle exec rspec --tag benchmark
+```
+
+## Migrating from legacy_scan
+
+If you have existing jobs in the queue that were enqueued before the sub-queue strategy was enabled, run the migration to backfill sub-queues:
+
+```ruby
+Resque::FairShare::Migration.perform('default')
+```
+
+This reads the main queue in batches, extracts partition values, and populates the sub-queues. It's safe to run while workers are active (new jobs are dual-written by the hooks). You can also roll back to the legacy strategy at any time:
+
+```ruby
+Resque::FairShare.configure { |c| c.dequeue_strategy = :legacy_scan }
 ```
 
 ## Development

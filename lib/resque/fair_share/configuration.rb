@@ -1,7 +1,10 @@
 module Resque
   module FairShare
     class Configuration
-      # @return [Integer] Number of queue items the Lua script examines per dequeue.
+      # @return [Symbol] Dequeue strategy (:sub_queues or :legacy_scan).
+      attr_accessor :dequeue_strategy
+
+      # @return [Integer] Number of queue items the Lua script examines per dequeue (legacy_scan only).
       attr_accessor :scan_size
 
       # @return [Integer] Hard cap on concurrent jobs per partition across all workers.
@@ -17,6 +20,7 @@ module Resque
       attr_accessor :statsd_client
 
       def initialize
+        @dequeue_strategy = :sub_queues
         @scan_size = 100
         @max_in_flight = 50
         @partition_key = :account_id

@@ -5,6 +5,7 @@ require_relative 'plugins/fair_share'
 require_relative 'fair_share/hooks'
 require_relative 'fair_share/dequeue'
 require_relative 'fair_share/reserve'
+require_relative 'fair_share/migration'
 
 module Resque
   module FairShare
