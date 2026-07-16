@@ -11,6 +11,8 @@ module Resque
     #     def self.perform(params); end
     #   end
     module FairShare
+      ENQUEUE_SCRIPT = File.read(File.expand_path('../../../lua/fair_enqueue.lua', __dir__))
+
       def fair_share_on(key = nil, &block)
         if block
           @_fair_share_resolver = block
@@ -24,6 +26,8 @@ module Resque
 
         redis.incr(redis_key(partition_value, 'pending'))
         emit_gauge(partition_value, 'pending')
+
+        enqueue_to_sub_queue(partition_value, args)
       end
 
       def before_perform_fair_share(*args)
@@ -32,7 +36,7 @@ module Resque
         in_flight_key = redis_key(partition_value, 'in_flight')
         in_flight = redis.get(in_flight_key).to_i
         unless in_flight < Resque::FairShare.configuration.max_in_flight
-          Resque.push(@queue.to_s, class: to_s, args: args)
+          re_enqueue(partition_value, args)
 
           raise Resque::Job::DontPerform,
                 "Max in-flight limit reached for partition #{partition_value}. " \
@@ -97,6 +101,26 @@ module Resque
 
         value = redis.get(redis_key(partition_value, counter_type)).to_i
         client.gauge("resque.fair_share.#{@queue}.#{partition_value}.#{counter_type}", value)
+      end
+
+      def enqueue_to_sub_queue(partition_value, args)
+        return unless Resque::FairShare.configuration.dequeue_strategy == :sub_queues
+
+        namespace = Resque.redis.namespace
+        sub_key = "#{namespace}:fair_share:#{@queue}:sub:#{partition_value}"
+        partitions_key = "#{namespace}:fair_share:#{@queue}:partitions"
+        job_json = Resque.encode(class: to_s, args: args)
+
+        Resque.redis.redis.eval(
+          ENQUEUE_SCRIPT,
+          keys: [sub_key, partitions_key],
+          argv: [job_json, partition_value.to_s]
+        )
+      end
+
+      def re_enqueue(partition_value, args)
+        Resque.push(@queue.to_s, class: to_s, args: args)
+        enqueue_to_sub_queue(partition_value, args)
       end
     end
   end

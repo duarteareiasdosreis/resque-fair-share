@@ -22,15 +22,27 @@ Metrics/BlockLength:
 
 Metrics/AbcSize:
   Max: 25
+  Exclude:
+    - "spec/benchmarks/**/*"
 
 Metrics/MethodLength:
   Max: 15
+  Exclude:
+    - "spec/benchmarks/**/*"
 
 Layout/LineLength:
   Max: 120
+  Exclude:
+    - "spec/benchmarks/**/*"
 
 RSpec/ExampleLength:
   Max: 15
+  Exclude:
+    - "spec/benchmarks/**/*"
+
+RSpec/Output:
+  Exclude:
+    - "spec/benchmarks/**/*"
 
 RSpec/MultipleExpectations:
   Max: 5
