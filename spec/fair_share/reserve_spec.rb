@@ -11,15 +11,21 @@ RSpec.describe Resque::FairShare::Reserve do
 
     Resque.redis.redis.rpush("#{namespace}:queue:#{queue}", job_json)
     Resque.redis.redis.rpush("#{namespace}:fair_share:#{queue}:sub:#{partition_value}", job_json)
-    Resque.redis.redis.sadd("#{namespace}:fair_share:#{queue}:partitions", partition_value.to_s)
+    Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", 0, partition_value.to_s)
+  end
+
+  def set_in_flight(queue, partition_value, count)
+    namespace = Resque.redis.namespace
+    Resque.redis.set("fair_share:#{queue}:#{partition_value}:in_flight", count)
+    Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", count, partition_value.to_s)
   end
 
   describe '.perform' do
     it 'returns a Resque::Job using fair dequeue' do
       push_job('default', 1)
       push_job('default', 2)
-      Resque.redis.set('fair_share:default:1:in_flight', 5)
-      Resque.redis.set('fair_share:default:2:in_flight', 0)
+      set_in_flight('default', 1, 5)
+      set_in_flight('default', 2, 0)
 
       job = Resque::Job.reserve('default')
 

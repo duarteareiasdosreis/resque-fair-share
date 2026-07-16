@@ -15,13 +15,19 @@ RSpec.describe 'Sub-queue dequeue strategy' do
     end)
   end
 
+  def set_in_flight(queue, partition_value, count)
+    namespace = Resque.redis.namespace
+    Resque.redis.set("fair_share:#{queue}:#{partition_value}:in_flight", count)
+    Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", count, partition_value.to_s)
+  end
+
   describe 'partition fairness' do
     it 'picks the partition with lowest in-flight regardless of queue order' do
       20.times { Resque.enqueue(FairJob, account_id: 1, i: rand) }
       Resque.enqueue(FairJob, account_id: 2, i: rand)
 
-      Resque.redis.set('fair_share:work:1:in_flight', 10)
-      Resque.redis.set('fair_share:work:2:in_flight', 0)
+      set_in_flight('work', 1, 10)
+      set_in_flight('work', 2, 0)
 
       job = Resque::Job.reserve('work')
       expect(job.payload['args'].first['account_id']).to eq(2)
@@ -31,8 +37,8 @@ RSpec.describe 'Sub-queue dequeue strategy' do
       10.times { Resque.enqueue(FairJob, account_id: 1, i: rand) }
       3.times { Resque.enqueue(FairJob, account_id: 2, i: rand) }
 
-      Resque.redis.set('fair_share:work:1:in_flight', 5)
-      Resque.redis.set('fair_share:work:2:in_flight', 0)
+      set_in_flight('work', 1, 5)
+      set_in_flight('work', 2, 0)
 
       # First 3 dequeues should all be from partition 2 (lower in_flight)
       3.times do
@@ -66,7 +72,7 @@ RSpec.describe 'Sub-queue dequeue strategy' do
       Resque::Job.reserve('work')
 
       namespace = Resque.redis.namespace
-      members = Resque.redis.redis.smembers("#{namespace}:fair_share:work:partitions")
+      members = Resque.redis.redis.zrange("#{namespace}:fair_share:work:partitions", 0, -1)
       expect(members).not_to include('1')
     end
 
@@ -77,7 +83,7 @@ RSpec.describe 'Sub-queue dequeue strategy' do
       Resque::Job.reserve('work')
 
       namespace = Resque.redis.namespace
-      members = Resque.redis.redis.smembers("#{namespace}:fair_share:work:partitions")
+      members = Resque.redis.redis.zrange("#{namespace}:fair_share:work:partitions", 0, -1)
       expect(members).to include('1')
     end
   end
@@ -93,8 +99,8 @@ RSpec.describe 'Sub-queue dequeue strategy' do
       Resque.enqueue(FairJob, account_id: 1, data: 'a')
       Resque.enqueue(FairJob, account_id: 2, data: 'b')
 
-      Resque.redis.set('fair_share:work:1:in_flight', 5)
-      Resque.redis.set('fair_share:work:2:in_flight', 5)
+      set_in_flight('work', 1, 5)
+      set_in_flight('work', 2, 5)
 
       job = Resque::Job.reserve('work')
       expect(job).to be_nil
@@ -110,8 +116,8 @@ RSpec.describe 'Sub-queue dequeue strategy' do
       Resque.enqueue(FairJob, account_id: 1, data: 'a')
       Resque.enqueue(FairJob, account_id: 2, data: 'b')
 
-      Resque.redis.set('fair_share:work:1:in_flight', 5)
-      Resque.redis.set('fair_share:work:2:in_flight', 1)
+      set_in_flight('work', 1, 5)
+      set_in_flight('work', 2, 1)
 
       job = Resque::Job.reserve('work')
       expect(job.payload['args'].first['account_id']).to eq(2)

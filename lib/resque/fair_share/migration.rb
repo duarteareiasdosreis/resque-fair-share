@@ -35,7 +35,7 @@ module Resque
           partitions_key = "#{namespace}:fair_share:#{queue}:partitions"
 
           raw_redis.rpush(sub_key, item)
-          raw_redis.sadd(partitions_key, partition_value.to_s)
+          raw_redis.zadd(partitions_key, 0, partition_value.to_s, nx: true)
           count += 1
         end
         count

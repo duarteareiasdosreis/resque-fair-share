@@ -18,13 +18,16 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
 
       Resque.redis.redis.rpush("#{namespace}:queue:#{queue}", job_json)
       Resque.redis.redis.rpush("#{namespace}:fair_share:#{queue}:sub:#{partition_id}", job_json)
-      Resque.redis.redis.sadd("#{namespace}:fair_share:#{queue}:partitions", partition_id.to_s)
+      Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", 0, partition_id.to_s)
     end
   end
 
   def set_in_flight(queue, partition_id, count)
-    key = "resque:fair_share:#{queue}:#{partition_id}:in_flight"
+    namespace = Resque.redis.namespace
+    key = "#{namespace}:fair_share:#{queue}:#{partition_id}:in_flight"
     Resque.redis.redis.set(key, count)
+    # Update ZSET score to match (dequeue v2 uses ZSET score for selection)
+    Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", count, partition_id.to_s)
   end
 
   def average_dequeue_time(queue, iterations)
@@ -36,7 +39,7 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
       Resque.redis.redis.rpush("#{namespace}:queue:#{queue}", job_json)
       if Resque::FairShare.configuration.dequeue_strategy == :sub_queues
         Resque.redis.redis.rpush("#{namespace}:fair_share:#{queue}:sub:#{partition_id}", job_json)
-        Resque.redis.redis.sadd("#{namespace}:fair_share:#{queue}:partitions", partition_id.to_s)
+        Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", 0, partition_id.to_s)
       end
       elapsed
     end
@@ -83,7 +86,7 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
           job_json = Resque.encode('class' => 'BenchJob', 'args' => [{ 'account_id' => 1 }])
           Resque.redis.redis.rpush("#{namespace}:queue:#{queue}", job_json)
           Resque.redis.redis.rpush("#{namespace}:fair_share:#{queue}:sub:1", job_json)
-          Resque.redis.redis.sadd("#{namespace}:fair_share:#{queue}:partitions", '1')
+          Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", 0, '1')
         end
 
         1000.times do |i|
@@ -91,7 +94,7 @@ RSpec.describe 'Dequeue Lua script performance', :benchmark do
           job_json = Resque.encode('class' => 'BenchJob', 'args' => [{ 'account_id' => pid }])
           Resque.redis.redis.rpush("#{namespace}:queue:#{queue}", job_json)
           Resque.redis.redis.rpush("#{namespace}:fair_share:#{queue}:sub:#{pid}", job_json)
-          Resque.redis.redis.sadd("#{namespace}:fair_share:#{queue}:partitions", pid.to_s)
+          Resque.redis.redis.zadd("#{namespace}:fair_share:#{queue}:partitions", 0, pid.to_s)
         end
 
         set_in_flight(queue, 1, 20)

@@ -44,6 +44,7 @@ module Resque
         end
 
         redis.incr(in_flight_key)
+        update_partition_score(partition_value)
         emit_gauge(partition_value, 'in_flight')
         redis.decr(redis_key(partition_value, 'pending'))
         emit_gauge(partition_value, 'pending')
@@ -53,6 +54,7 @@ module Resque
         partition_value = extract_partition_value(args)
 
         redis.decr(redis_key(partition_value, 'in_flight'))
+        update_partition_score(partition_value)
         emit_gauge(partition_value, 'in_flight')
       end
 
@@ -60,6 +62,7 @@ module Resque
         partition_value = extract_partition_value(args)
 
         redis.decr(redis_key(partition_value, 'in_flight'))
+        update_partition_score(partition_value)
         emit_gauge(partition_value, 'in_flight')
       end
 
@@ -116,6 +119,17 @@ module Resque
           keys: [sub_key, partitions_key],
           argv: [job_json, partition_value.to_s]
         )
+      end
+
+      def update_partition_score(partition_value)
+        return unless Resque::FairShare.configuration.dequeue_strategy == :sub_queues
+
+        namespace = Resque.redis.namespace
+        partitions_key = "#{namespace}:fair_share:#{@queue}:partitions"
+        in_flight = redis.get(redis_key(partition_value, 'in_flight')).to_i
+
+        # Update ZSET score to reflect current in_flight count (only if member exists)
+        Resque.redis.redis.zadd(partitions_key, in_flight, partition_value.to_s, xx: true)
       end
 
       def re_enqueue(partition_value, args)

@@ -32,7 +32,7 @@ RSpec.describe 'Sub-queue enqueue integration' do
 
       namespace = Resque.redis.namespace
       partitions_key = "#{namespace}:fair_share:default:partitions"
-      members = Resque.redis.redis.smembers(partitions_key)
+      members = Resque.redis.redis.zrange(partitions_key, 0, -1)
 
       expect(members).to include('42')
     end
@@ -45,7 +45,7 @@ RSpec.describe 'Sub-queue enqueue integration' do
       namespace = Resque.redis.namespace
       sub_one = Resque.redis.redis.llen("#{namespace}:fair_share:default:sub:1")
       sub_two = Resque.redis.redis.llen("#{namespace}:fair_share:default:sub:2")
-      members = Resque.redis.redis.smembers("#{namespace}:fair_share:default:partitions")
+      members = Resque.redis.redis.zrange("#{namespace}:fair_share:default:partitions", 0, -1)
 
       expect(sub_one).to eq(2)
       expect(sub_two).to eq(1)
