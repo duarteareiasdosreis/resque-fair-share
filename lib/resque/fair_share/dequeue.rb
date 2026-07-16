@@ -19,12 +19,11 @@ module Resque
         partitions_key = "#{namespace}:fair_share:#{queue}:partitions"
         queue_key = "#{namespace}:queue:#{queue}"
         sub_prefix = "#{namespace}:fair_share:#{queue}:sub:"
-        in_flight_prefix = "#{namespace}:fair_share:#{queue}:"
 
         result = Resque.redis.redis.eval(
           SUB_QUEUE_SCRIPT,
           keys: [partitions_key, queue_key],
-          argv: [sub_prefix, in_flight_prefix, config.max_in_flight]
+          argv: [sub_prefix, config.max_in_flight]
         )
 
         return unless result
