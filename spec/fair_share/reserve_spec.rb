@@ -37,5 +37,44 @@ RSpec.describe Resque::FairShare::Reserve do
       job = Resque::Job.reserve('default')
       expect(job).to be_nil
     end
+
+    context 'with a non-fair-share queue' do
+      it 'falls back to standard LPOP when no partitions are registered' do
+        Resque.push('vanilla', class: 'PlainJob', args: [{ 'data' => 'hello' }])
+
+        job = Resque::Job.reserve('vanilla')
+
+        expect(job).to be_a(Resque::Job)
+        expect(job.payload['class']).to eq('PlainJob')
+      end
+
+      it 'processes multiple jobs in FIFO order' do
+        Resque.push('vanilla', class: 'PlainJob', args: [{ 'order' => 1 }])
+        Resque.push('vanilla', class: 'PlainJob', args: [{ 'order' => 2 }])
+
+        job1 = Resque::Job.reserve('vanilla')
+        job2 = Resque::Job.reserve('vanilla')
+
+        expect(job1.payload['args'].first['order']).to eq(1)
+        expect(job2.payload['args'].first['order']).to eq(2)
+      end
+    end
+
+    context 'when all fair-share partitions are saturated' do
+      it 'returns nil without falling through to LPOP' do
+        Resque::FairShare.configure do |config|
+          config.partition_key = :tenant_id
+          config.max_in_flight = 2
+        end
+
+        push_job('default', 1)
+        set_in_flight('default', 1, 2)
+
+        job = Resque::Job.reserve('default')
+
+        expect(job).to be_nil
+        expect(Resque.size(:default)).to eq(1)
+      end
+    end
   end
 end
