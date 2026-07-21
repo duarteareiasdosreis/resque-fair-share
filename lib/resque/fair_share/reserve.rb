@@ -4,10 +4,22 @@ module Resque
     # Prepended onto Resque::Job's singleton class on require.
     module Reserve
       def reserve(queue)
-        payload = Resque::FairShare::Dequeue.perform(queue)
-        return nil unless payload
+        if fair_share_active?(queue)
+          payload = Resque::FairShare::Dequeue.perform(queue)
+          return new(queue, payload) if payload
 
-        new(queue, payload)
+          nil
+        else
+          super
+        end
+      end
+
+      private
+
+      def fair_share_active?(queue)
+        namespace = Resque.redis.namespace
+        partitions_key = "#{namespace}:fair_share:#{queue}:partitions"
+        Resque.redis.redis.exists?(partitions_key)
       end
     end
   end
