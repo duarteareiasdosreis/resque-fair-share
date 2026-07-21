@@ -10,7 +10,7 @@ Gem::Specification.new do |spec|
   spec.description = 'A Resque plugin that implements weighted fair-share scheduling at the worker level. ' \
                      'Instead of FIFO processing, workers rotate through accounts proportionally so that ' \
                      "high-volume accounts don't starve smaller ones."
-  spec.homepage = 'https://github.com/duartereis/resque-fair-share'
+  spec.homepage = 'https://github.com/duarteareiasdosreis/resque-fair-share'
   spec.license = 'MIT'
   spec.required_ruby_version = '>= 3.1.0'
 
