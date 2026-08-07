@@ -103,7 +103,12 @@ module Resque
         return unless client
 
         value = redis.get(redis_key(partition_value, counter_type)).to_i
-        client.gauge("resque.fair_share.#{@queue}.#{partition_value}.#{counter_type}", value)
+        partition_key = Resque::FairShare.configuration.partition_key
+        client.gauge(
+          "resque.fair_share.#{counter_type}",
+          value,
+          tags: ["queue:#{@queue}", "#{partition_key}:#{partition_value}"]
+        )
       end
 
       def enqueue_to_sub_queue(partition_value, args)
